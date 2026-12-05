@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import type { TMDBImageAsset } from "@/utils/tmdb";
@@ -20,22 +20,81 @@ function tmdbImage(path: string, size: string) {
 
 type GalleryItem = {
   path: string;
-  // Size used for the thumbnail; the lightbox always loads the large version.
+  // Size used for the thumbnail; the lightbox starts from this cached image
+  // and only then upgrades to the large version.
   thumbSize: string;
   fullSize: string;
   poster: boolean;
+  aspect: number;
 };
+
+type Rect = { left: number; top: number; width: number; height: number };
+
+type LightboxState = {
+  index: number;
+  // Where the tile was on screen when it was clicked, so the lightbox can
+  // grow out of it (and shrink back into it on close).
+  origin: Rect;
+  // Final on-screen box for the image, centered in the viewport.
+  target: Rect;
+  // The thumbnail URL the browser already has, shown instantly.
+  previewSrc: string;
+};
+
+type Phase = "enter" | "open" | "exit";
+
+function rectOf(element: Element): Rect {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, width, height };
+}
+
+function targetRect(aspect: number): Rect {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const maxWidth = Math.min(viewportWidth * 0.88, 1600);
+  const maxHeight = viewportHeight * 0.78;
+
+  let width = maxWidth;
+  let height = width / aspect;
+  if (height > maxHeight) {
+    height = maxHeight;
+    width = height * aspect;
+  }
+
+  return {
+    left: (viewportWidth - width) / 2,
+    top: (viewportHeight - height) / 2,
+    width,
+    height,
+  };
+}
+
+// Maps the target box back onto the tile it was opened from (FLIP).
+function flipTransform(from: Rect, to: Rect) {
+  if (!to.width || !to.height) return "none";
+  const scaleX = from.width / to.width;
+  const scaleY = from.height / to.height;
+  return `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${scaleX}, ${scaleY})`;
+}
+
+const STAGE_TRANSITION =
+  "transform 380ms cubic-bezier(0.22, 1, 0.36, 1), left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), height 320ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function GalleryTile({
   item,
   title,
   index,
   onOpen,
+  register,
 }: {
   item: GalleryItem;
   title: string;
   index: number;
-  onOpen: (index: number) => void;
+  onOpen: (
+    index: number,
+    info: { origin: Rect; previewSrc: string | null },
+  ) => void;
+  register: (element: HTMLButtonElement | null) => void;
 }) {
   // Skeleton shimmer until the thumbnail arrives, then a soft fade-in.
   const [loaded, setLoaded] = useState(false);
@@ -43,7 +102,15 @@ function GalleryTile({
   return (
     <button
       type="button"
-      onClick={() => onOpen(index)}
+      ref={register}
+      onClick={(event) => {
+        const image = event.currentTarget.querySelector("img");
+        onOpen(index, {
+          origin: rectOf(event.currentTarget),
+          // The exact URL the browser already fetched for this tile.
+          previewSrc: image?.currentSrc || image?.src || null,
+        });
+      }}
       aria-label={`View ${title} ${item.poster ? "poster" : "still"} ${index + 1}`}
       className={`group relative h-48 flex-shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-zinc-800 transition hover:ring-zinc-500 md:h-64 ${
         item.poster ? "aspect-[2/3]" : "aspect-video"
@@ -90,9 +157,39 @@ export default function MediaGallery({
   backdrops,
   posters,
 }: MediaGalleryProps) {
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+  const [phase, setPhase] = useState<Phase>("enter");
+  const [fullLoaded, setFullLoaded] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const tileRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Register the tile-sized start position, then flip to the centered box so
+  // the browser animates between the two instead of painting it already open.
+  useLayoutEffect(() => {
+    if (!lightbox || phase !== "enter") return;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    void stage.offsetWidth;
+    setPhase("open");
+  }, [lightbox, phase]);
+
+  // Unmount once the shrink-back animation has finished.
+  useEffect(() => {
+    if (phase !== "exit") return;
+    const timer = window.setTimeout(() => setLightbox(null), 420);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPhase("exit");
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [lightbox]);
 
   // Narrow to usable assets *before* building the shared index space, so the
   // lightbox offset stays exact even if TMDB ever returns a null file_path.
@@ -113,14 +210,19 @@ export default function MediaGallery({
       thumbSize: "w780",
       fullSize: "w1280",
       poster: false,
+      aspect: asset.width && asset.height ? asset.width / asset.height : 16 / 9,
     })),
     ...artwork.map((asset) => ({
       path: asset.file_path,
       thumbSize: "w342",
       fullSize: "original",
       poster: true,
+      aspect: asset.width && asset.height ? asset.width / asset.height : 2 / 3,
     })),
   ];
+
+  const current = lightbox ? items[lightbox.index] : null;
+  const fullSrc = current ? tmdbImage(current.path, current.fullSize) : null;
 
   const scrollRow = (direction: "left" | "right") => {
     rowRef.current?.scrollBy({
@@ -129,7 +231,49 @@ export default function MediaGallery({
     });
   };
 
-  const current = lightboxIndex === null ? null : items[lightboxIndex];
+  const openLightbox = (
+    index: number,
+    info: { origin: Rect; previewSrc: string | null },
+  ) => {
+    const item = items[index];
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    setFullLoaded(false);
+    setPhase(reducedMotion ? "open" : "enter");
+    setLightbox({
+      index,
+      origin: info.origin,
+      target: targetRect(item.aspect),
+      previewSrc:
+        info.previewSrc ?? tmdbImage(item.path, item.thumbSize),
+    });
+  };
+
+  const closeLightbox = () => {
+    setPhase("exit");
+  };
+
+  const goTo = (next: number) => {
+    if (!lightbox || next < 0 || next >= items.length) return;
+
+    const item = items[next];
+    const tileImage = tileRefs.current[next]?.querySelector("img");
+
+    setFullLoaded(false);
+    setLightbox({
+      ...lightbox,
+      index: next,
+      target: targetRect(item.aspect),
+      previewSrc:
+        tileImage?.currentSrc ||
+        tileImage?.src ||
+        tmdbImage(item.path, item.thumbSize),
+    });
+  };
+
+  const hidden = phase !== "open";
 
   return (
     <>
@@ -171,92 +315,120 @@ export default function MediaGallery({
               item={item}
               title={title}
               index={i}
-              onOpen={setLightboxIndex}
+              onOpen={openLightbox}
+              register={(element) => {
+                tileRefs.current[i] = element;
+              }}
             />
           ))}
         </div>
       </section>
 
-      {current ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
-          onClick={() => setLightboxIndex(null)}
-        >
-          {/* Close sits on the overlay, not on the image, so it never shifts
-              while the image is still loading (or changes aspect). */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setLightboxIndex(null);
+      {lightbox && current && fullSrc ? (
+        <div className="fixed inset-0 z-50">
+          {/* Backdrop fades independently of the image so the zoom stays crisp. */}
+          <div
+            onClick={closeLightbox}
+            className={cn(
+              "absolute inset-0 bg-black/90 backdrop-blur-sm transition-opacity duration-300",
+              hidden ? "opacity-0" : "opacity-100",
+            )}
+          />
+
+          {/* Starts exactly on top of the clicked tile and grows into place. */}
+          <div
+            ref={stageRef}
+            style={{
+              left: lightbox.target.left,
+              top: lightbox.target.top,
+              width: lightbox.target.width,
+              height: lightbox.target.height,
+              transform:
+                phase === "open"
+                  ? "none"
+                  : flipTransform(lightbox.origin, lightbox.target),
+              transformOrigin: "top left",
+              transition: STAGE_TRANSITION,
             }}
-            aria-label="Close image"
-            className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-red-600 text-white ring-1 ring-white/20 backdrop-blur-sm transition hover:bg-red-500"
+            className="fixed overflow-hidden rounded-xl bg-zinc-900 shadow-2xl ring-1 ring-zinc-700"
           >
-            <X className="h-5 w-5" />
-          </button>
+            {/* Already in the browser cache, so this paints on the first frame. */}
+            <Image
+              src={lightbox.previewSrc}
+              alt=""
+              fill
+              unoptimized
+              sizes="100vw"
+              draggable={false}
+              className="object-cover"
+            />
+            {/* High-res version fades in over the cached thumbnail. */}
+            <Image
+              key={fullSrc}
+              src={fullSrc}
+              alt={`${title} ${current.poster ? "poster" : "still"} ${lightbox.index + 1}`}
+              fill
+              unoptimized
+              sizes="100vw"
+              draggable={false}
+              onLoad={() => setFullLoaded(true)}
+              className={cn(
+                "object-cover transition-opacity duration-500",
+                fullLoaded ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </div>
 
           <div
-            className="relative flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              "pointer-events-none fixed inset-0 transition-opacity duration-300",
+              hidden ? "opacity-0" : "opacity-100",
+            )}
           >
-            {/* Stage: hugs the image on mobile, but has a fixed width on md+ so
-                the prev/next arrows stay put no matter the image's aspect. */}
-            <div className="relative flex items-center justify-center md:w-[min(88vw,90rem)]">
-              <div className="relative">
-                {loadedSrc !== current.path ? (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="h-56 w-[70vw] max-w-2xl animate-pulse rounded-xl bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-800 ring-1 ring-zinc-800" />
-                  </div>
-                ) : null}
-                <Image
-                  key={current.path}
-                  src={tmdbImage(current.path, current.fullSize)}
-                  alt={`${title} image ${lightboxIndex! + 1}`}
-                  width={1280}
-                  height={720}
-                  onLoad={() => setLoadedSrc(current.path)}
-                  className={cn(
-                    "h-auto w-auto max-h-[78vh] max-w-[88vw] rounded-xl bg-zinc-900 object-contain shadow-2xl ring-1 ring-zinc-700 transition-opacity duration-500",
-                    loadedSrc === current.path ? "opacity-100" : "opacity-0",
-                  )}
-                />
+            <button
+              onClick={closeLightbox}
+              aria-label="Close image"
+              className="pointer-events-auto absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-red-600 text-white ring-1 ring-white/20 backdrop-blur-sm transition hover:bg-red-500"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {lightbox.index > 0 ? (
+              <button
+                onClick={() => goTo(lightbox.index - 1)}
+                aria-label="Previous image"
+                className="pointer-events-auto absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition hover:bg-black/80 backdrop-blur-sm md:left-6"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            ) : null}
+            {lightbox.index < items.length - 1 ? (
+              <button
+                onClick={() => goTo(lightbox.index + 1)}
+                aria-label="Next image"
+                className="pointer-events-auto absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition hover:bg-black/80 backdrop-blur-sm md:right-6"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            ) : null}
+
+            <div className="pointer-events-auto absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2">
+                {items.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => goTo(i)}
+                    aria-label={`Go to image ${i + 1}`}
+                    className={`h-1.5 rounded-full transition-all ${
+                      i === lightbox.index
+                        ? "w-6 bg-red-500"
+                        : "w-1.5 bg-zinc-600 hover:bg-zinc-400"
+                    }`}
+                  />
+                ))}
               </div>
-
-              {lightboxIndex! > 0 ? (
-                <button
-                  onClick={() => setLightboxIndex(lightboxIndex! - 1)}
-                  aria-label="Previous image"
-                  className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition hover:bg-black/80 backdrop-blur-sm"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-              ) : null}
-              {lightboxIndex! < items.length - 1 ? (
-                <button
-                  onClick={() => setLightboxIndex(lightboxIndex! + 1)}
-                  aria-label="Next image"
-                  className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition hover:bg-black/80 backdrop-blur-sm"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-              ) : null}
-            </div>
-
-            <div className="mt-3 flex items-center gap-2">
-              {items.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setLightboxIndex(i)}
-                  aria-label={`Go to image ${i + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i === lightboxIndex
-                      ? "w-6 bg-red-500"
-                      : "w-1.5 bg-zinc-600 hover:bg-zinc-400"
-                  }`}
-                />
-              ))}
-              <span className="ml-2 text-xs text-zinc-500">
-                {lightboxIndex! + 1} / {items.length}
+              <span className="text-xs text-zinc-400">
+                {lightbox.index + 1} / {items.length}
               </span>
             </div>
           </div>
