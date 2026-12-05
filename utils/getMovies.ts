@@ -190,6 +190,7 @@ async function tmdbGet<T>(
       accept: "application/json",
       Authorization: `Bearer ${TMDB_API_KEY}`,
     },
+    timeout: 8000,
   };
 
   try {
@@ -200,7 +201,8 @@ async function tmdbGet<T>(
       return null;
     }
 
-    console.error(errorMessage, error);
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`${errorMessage}: ${reason}`);
     throw new Error(errorMessage);
   }
 }

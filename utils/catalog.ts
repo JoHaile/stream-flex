@@ -166,6 +166,16 @@ function buildTMDBUrl(
   return url.toString();
 }
 
+/**
+ * TMDB's host can resolve to unreachable IPs on some networks (flaky DNS), so
+ * keep failures to a single readable line instead of dumping a stack trace.
+ */
+function tmdbErrorMessage(error: unknown) {
+  const cause = (error as { cause?: { code?: string } })?.cause;
+  const base = error instanceof Error ? error.message : String(error);
+  return cause?.code ? `${base} (${cause.code})` : base;
+}
+
 async function tmdbFetch<T>(
   path: string,
   params?: Record<string, string | number | undefined>,
@@ -175,13 +185,15 @@ async function tmdbFetch<T>(
       accept: "application/json",
       Authorization: `Bearer ${TMDB_API_KEY}`,
     },
+    // Fail fast instead of waiting on the default 10s connect timeout.
+    signal: AbortSignal.timeout(8000),
     next: {
       revalidate: 1800,
     },
   });
 
   if (!response.ok) {
-    throw new Error(`TMDB request failed for ${path}`);
+    throw new Error(`TMDB request failed for ${path} (${response.status})`);
   }
 
   return response.json() as Promise<T>;
@@ -276,7 +288,9 @@ export const getCatalogPage = cache(
           : { first_air_date_year: year || undefined }),
       });
     } catch (error) {
-      console.error(`Catalog: failed to load ${mediaType}`, error);
+      console.warn(
+        `Catalog: failed to load ${mediaType}: ${tmdbErrorMessage(error)}`,
+      );
       return emptyCatalogResponse();
     }
 
@@ -414,9 +428,8 @@ export const getAnimeCatalogPage = cache(
               language,
             };
           } catch (error) {
-            console.error(
-              `Anime: failed to load ${mediaType}/${language}`,
-              error,
+            console.warn(
+              `Anime: failed to load ${mediaType}/${language}: ${tmdbErrorMessage(error)}`,
             );
             return null;
           }
@@ -563,7 +576,9 @@ export const getFeedSection = cache(
         page,
       });
     } catch (error) {
-      console.error(`Feed: failed to load ${mediaType}/${section}`, error);
+      console.warn(
+        `Feed: failed to load ${mediaType}/${section}: ${tmdbErrorMessage(error)}`,
+      );
       return emptyCatalogResponse();
     }
 
@@ -638,6 +653,7 @@ export const getLatestSection = cache(
     let response: Response;
     try {
       response = await fetch(url, {
+        signal: AbortSignal.timeout(8000),
         next: { revalidate: 1800 },
       });
     } catch {
@@ -906,19 +922,27 @@ export interface MultiSearchResponse {
 }
 
 async function _searchMulti({ query, page = 1 }: { query: string; page?: number }) {
-  if (!query.trim()) return null;
-  const data = await tmdbFetch<MultiSearchResponse>("/search/multi", {
-    include_adult: "false",
-    language: "en-US",
-    page,
-    query: query.trim(),
-  });
-  return {
-    ...data,
-    results: data.results.filter(
-      (item) => item.media_type === "movie" || item.media_type === "tv",
-    ),
-  };
+  const term = query.trim();
+  if (!term) return null;
+  try {
+    const data = await tmdbFetch<MultiSearchResponse>("/search/multi", {
+      include_adult: "false",
+      language: "en-US",
+      page,
+      query: term,
+    });
+    return {
+      ...data,
+      results: data.results.filter(
+        (item) => item.media_type === "movie" || item.media_type === "tv",
+      ),
+    };
+  } catch (error) {
+    console.warn(
+      `Search: failed to search "${term}": ${tmdbErrorMessage(error)}`,
+    );
+    return null;
+  }
 }
 
 /** Cached for Server Components — use in pages. */
@@ -990,7 +1014,9 @@ async function _searchScoped({
     const path = scope === "tv" ? "/search/tv" : "/search/movie";
     return await tmdbFetch<CatalogResponse>(path, params);
   } catch (error) {
-    console.error(`Search: failed to search ${scope} for "${term}"`, error);
+    console.warn(
+      `Search: failed to search ${scope} for "${term}": ${tmdbErrorMessage(error)}`,
+    );
     return emptyCatalogResponse();
   }
 }
