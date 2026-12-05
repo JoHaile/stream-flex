@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import EpisodeList from "@/components/shared/EpisodeList";
-import PlayerControls from "@/components/shared/PlayerControls";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -290,7 +289,6 @@ export default function MediaPlayer({
             ) : null}
 
             {children}
-            <PlayerControls frameEl={frameEl} />
           </div>
 
           {info ? (
