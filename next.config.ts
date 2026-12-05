@@ -1,6 +1,11 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Keep tracing rooted at this project. Otherwise Next walks up to the
+  // `bun.lock` in the user's home folder and nests the whole project under
+  // `.next/standalone`, which breaks `opennextjs-cloudflare build`.
+  outputFileTracingRoot: path.resolve(process.cwd()),
   // Self-contained server bundle: OpenNext/Workers deploys this instead of a
   // Node server (also lets `opennextjs-cloudflare build --skipNextBuild` run
   // after a plain `next build`).
