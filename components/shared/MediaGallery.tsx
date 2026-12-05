@@ -43,6 +43,18 @@ type LightboxState = {
 
 type Phase = "enter" | "open" | "exit";
 
+type SlideSource = {
+  previewSrc: string;
+  fullSrc: string;
+};
+
+type SlideState = {
+  // 1 slides left (next), -1 slides right (previous).
+  direction: 1 | -1;
+  // The image that is currently on screen and should slide out.
+  from: SlideSource;
+};
+
 function rectOf(element: Element): Rect {
   const { left, top, width, height } = element.getBoundingClientRect();
   return { left, top, width, height };
@@ -79,6 +91,8 @@ function flipTransform(from: Rect, to: Rect) {
 
 const STAGE_TRANSITION =
   "transform 380ms cubic-bezier(0.22, 1, 0.36, 1), left 320ms cubic-bezier(0.22, 1, 0.36, 1), top 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), height 320ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+const SLIDE_TRANSITION = "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function GalleryTile({
   item,
@@ -160,8 +174,11 @@ export default function MediaGallery({
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [phase, setPhase] = useState<Phase>("enter");
   const [fullLoaded, setFullLoaded] = useState(false);
+  const [slide, setSlide] = useState<SlideState | null>(null);
+  const [slidePhase, setSlidePhase] = useState<"start" | "end">("end");
   const rowRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const incomingRef = useRef<HTMLDivElement>(null);
   const tileRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Register the tile-sized start position, then flip to the centered box so
@@ -174,6 +191,24 @@ export default function MediaGallery({
     void stage.offsetWidth;
     setPhase("open");
   }, [lightbox, phase]);
+
+  // Same trick for the carousel: paint the incoming image off to the side, then
+  // move both slides so they animate across the stage.
+  useLayoutEffect(() => {
+    if (!slide || slidePhase !== "start") return;
+    const incoming = incomingRef.current;
+    if (!incoming) return;
+
+    void incoming.offsetWidth;
+    setSlidePhase("end");
+  }, [slide, slidePhase]);
+
+  // Drop the outgoing slide once it has finished leaving the stage.
+  useEffect(() => {
+    if (!slide) return;
+    const timer = window.setTimeout(() => setSlide(null), 460);
+    return () => window.clearTimeout(timer);
+  }, [slide]);
 
   // Unmount once the shrink-back animation has finished.
   useEffect(() => {
@@ -255,13 +290,23 @@ export default function MediaGallery({
     setPhase("exit");
   };
 
-  const goTo = (next: number) => {
-    if (!lightbox || next < 0 || next >= items.length) return;
+  const goTo = (next: number, direction?: 1 | -1) => {
+    if (!lightbox || next < 0 || next >= items.length || next === lightbox.index)
+      return;
 
     const item = items[next];
+    const currentItem = items[lightbox.index];
     const tileImage = tileRefs.current[next]?.querySelector("img");
 
     setFullLoaded(false);
+    setSlide({
+      direction: direction ?? (next > lightbox.index ? 1 : -1),
+      from: {
+        previewSrc: lightbox.previewSrc,
+        fullSrc: tmdbImage(currentItem.path, currentItem.fullSize),
+      },
+    });
+    setSlidePhase("start");
     setLightbox({
       ...lightbox,
       index: next,
@@ -352,31 +397,81 @@ export default function MediaGallery({
             }}
             className="fixed overflow-hidden rounded-xl bg-zinc-900 shadow-2xl ring-1 ring-zinc-700"
           >
-            {/* Already in the browser cache, so this paints on the first frame. */}
-            <Image
-              src={lightbox.previewSrc}
-              alt=""
-              fill
-              unoptimized
-              sizes="100vw"
-              draggable={false}
-              className="object-cover"
-            />
-            {/* High-res version fades in over the cached thumbnail. */}
-            <Image
-              key={fullSrc}
-              src={fullSrc}
-              alt={`${title} ${current.poster ? "poster" : "still"} ${lightbox.index + 1}`}
-              fill
-              unoptimized
-              sizes="100vw"
-              draggable={false}
-              onLoad={() => setFullLoaded(true)}
-              className={cn(
-                "object-cover transition-opacity duration-500",
-                fullLoaded ? "opacity-100" : "opacity-0",
-              )}
-            />
+            {/* Outgoing image slides out of the stage. */}
+            {slide ? (
+              <div
+                key={`out-${slide.from.fullSrc}`}
+                className="absolute inset-0"
+                style={{
+                  transform:
+                    slidePhase === "start"
+                      ? "translateX(0)"
+                      : `translateX(${-slide.direction * 100}%)`,
+                  transition: SLIDE_TRANSITION,
+                  willChange: "transform",
+                }}
+              >
+                <Image
+                  src={slide.from.previewSrc}
+                  alt=""
+                  fill
+                  unoptimized
+                  sizes="100vw"
+                  draggable={false}
+                  className="object-cover"
+                />
+                <Image
+                  src={slide.from.fullSrc}
+                  alt=""
+                  fill
+                  unoptimized
+                  sizes="100vw"
+                  draggable={false}
+                  className="object-cover"
+                />
+              </div>
+            ) : null}
+
+            {/* Current image: enters from the opposite side while navigating. */}
+            <div
+              key={`in-${lightbox.index}`}
+              ref={incomingRef}
+              className="absolute inset-0"
+              style={{
+                transform:
+                  slide && slidePhase === "start"
+                    ? `translateX(${slide.direction * 100}%)`
+                    : "translateX(0)",
+                transition: SLIDE_TRANSITION,
+                willChange: "transform",
+              }}
+            >
+              {/* Already in the browser cache, so this paints on the first frame. */}
+              <Image
+                src={lightbox.previewSrc}
+                alt=""
+                fill
+                unoptimized
+                sizes="100vw"
+                draggable={false}
+                className="object-cover"
+              />
+              {/* High-res version fades in over the cached thumbnail. */}
+              <Image
+                key={fullSrc}
+                src={fullSrc}
+                alt={`${title} ${current.poster ? "poster" : "still"} ${lightbox.index + 1}`}
+                fill
+                unoptimized
+                sizes="100vw"
+                draggable={false}
+                onLoad={() => setFullLoaded(true)}
+                className={cn(
+                  "object-cover transition-opacity duration-500",
+                  fullLoaded ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </div>
           </div>
 
           <div
