@@ -308,7 +308,6 @@ export default function MovieDetailClient({
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
             referrerPolicy="no-referrer"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
           />
         </MediaPlayer>
 
