@@ -136,7 +136,7 @@ export default async function DiscoverPage({ params, searchParams }: Props) {
 
   const featured = items[0] ?? feedData.results[0];
   const featuredBackdrop = featured?.backdrop_path
-    ? `https://image.tmdb.org/t/p/original${featured.backdrop_path}`
+    ? `https://image.tmdb.org/t/p/w1280${featured.backdrop_path}`
     : null;
   const featuredTitle = featured ? getMediaTitle(featured) : getDiscoverTitle(mediaType, section);
   const featuredYear = featured ? getMediaYear(featured) : "";

@@ -38,7 +38,7 @@ export default async function HomePage() {
   const featured = uniqueTrending[0];
 
   const featuredBackdrop = featured?.backdrop_path
-    ? `https://image.tmdb.org/t/p/original${featured.backdrop_path}`
+    ? `https://image.tmdb.org/t/p/w1280${featured.backdrop_path}`
     : null;
   const featuredYear = (
     featured?.release_date ||

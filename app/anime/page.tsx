@@ -88,7 +88,7 @@ export default async function AnimePage({ searchParams }: Props) {
           data.results[0])
         : data.results[0]));
   const featuredBackdrop = featured?.backdrop_path
-    ? `https://image.tmdb.org/t/p/original${featured.backdrop_path}`
+    ? `https://image.tmdb.org/t/p/w1280${featured.backdrop_path}`
     : null;
   const featuredTitle = featured ? getMediaTitle(featured) : "Anime";
   const featuredYear = featured ? getMediaYear(featured) : "";

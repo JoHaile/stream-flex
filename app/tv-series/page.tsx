@@ -61,7 +61,7 @@ export default async function TVSeriesPage({ searchParams }: Props) {
     : (trending?.results.find((item) => item.backdrop_path) ??
       data.results[0]);
   const featuredBackdrop = featured?.backdrop_path
-    ? `https://image.tmdb.org/t/p/original${featured.backdrop_path}`
+    ? `https://image.tmdb.org/t/p/w1280${featured.backdrop_path}`
     : null;
   const featuredTitle = featured?.name || featured?.title || "TV Series";
   const featuredYear = featured ? getMediaYear(featured) : "";

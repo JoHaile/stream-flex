@@ -54,7 +54,7 @@ export default async function MoviesPage({ searchParams }: Props) {
   // A search replaces the hero: the point of typing is to reach results fast.
   const featured = searchTerm ? undefined : data.results[0];
   const featuredBackdrop = featured?.backdrop_path
-    ? `https://image.tmdb.org/t/p/original${featured.backdrop_path}`
+    ? `https://image.tmdb.org/t/p/w1280${featured.backdrop_path}`
     : null;
   const featuredTitle = featured?.title || featured?.name || "Movies";
   const featuredYear = featured ? getMediaYear(featured) : "";
