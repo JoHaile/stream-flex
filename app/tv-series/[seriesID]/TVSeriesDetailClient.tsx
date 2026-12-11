@@ -249,20 +249,28 @@ export default function TVSeriesDetailClient({
         <div className="absolute bottom-0 left-0 right-0 px-6 pb-16 md:px-12 lg:px-16">
           <div className="mx-auto max-w-7xl">
             {logo?.file_path ? (
-              <div className="relative mb-4 h-20 w-full max-w-[400px]">
+              <div className="relative mb-2 h-20 w-full max-w-[400px]">
                 <SmartImage
                   src={tmdbImage(logo.file_path, "w500") ?? ""}
-                  alt={`${seriesData.name} logo`}
+                  alt=""
                   fill
                   className="object-contain object-left"
                   sizes="400px"
                 />
               </div>
-            ) : (
-              <h1 className="mb-3 text-4xl font-black tracking-tight md:text-5xl lg:text-7xl">
-                {seriesData.name}
-              </h1>
-            )}
+            ) : null}
+
+            {/* The artwork logo is decorative; the real title always stays as
+                text so it is selectable, searchable and announced once. */}
+            <h1
+              className={
+                logo?.file_path
+                  ? "mb-3 text-xl font-semibold tracking-tight text-white/85 md:text-2xl"
+                  : "mb-3 text-4xl font-black tracking-tight md:text-5xl lg:text-7xl"
+              }
+            >
+              {seriesData.name}
+            </h1>
 
             <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
               {matchScore !== null ? (
