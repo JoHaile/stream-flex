@@ -7,7 +7,7 @@
 //     OpenNext leaves TMDB images uncached because their upstream response is
 //     not `immutable`. Without this every image view re-runs the resize.
 //  2. A graceful fallback. When the Cloudflare Images quota is exhausted
-//     (error 9422) the handler throws; we redirect to the original TMDB file
+//     (error 9422) the handler throws; we stream the original TMDB file
 //     instead of returning a 500 and breaking the artwork.
 //
 // `.open-next/worker.js` only exists after a build, so this file is excluded
@@ -44,11 +44,11 @@ function isImageRequest(request: Request) {
 }
 
 /**
- * Builds a redirect to the original TMDB file for an `/_next/image` request.
- * Returns null when the source is not a TMDB image so we never turn this into
- * an open redirect.
+ * Resolves the TMDB source of an `/_next/image` request. Returns null when the
+ * source is missing or is not a TMDB image, so the fallback can never be used
+ * to proxy arbitrary URLs.
  */
-function originalArtwork(request: Request): Response | null {
+function artworkSource(request: Request): URL | null {
   const src = new URL(request.url).searchParams.get("url");
   if (!src) return null;
 
@@ -57,11 +57,46 @@ function originalArtwork(request: Request): Response | null {
     if (url.protocol !== "https:" || url.hostname !== "image.tmdb.org") {
       return null;
     }
-    const response = Response.redirect(url.href, 302);
-    // Never store the fallback: once the Images quota resets we want the
-    // optimizer to be tried again instead of serving this redirect forever.
-    response.headers.set("Cache-Control", "no-store");
-    return response;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches the original TMDB file for an `/_next/image` request and streams it
+ * back. This is the degraded path used when Cloudflare Images cannot resize
+ * (quota error 9422, upstream 5xx, ...).
+ *
+ * The original bytes are returned instead of a 302 redirect: a redirect relies
+ * on the client following it, and when the browser does not, the artwork is
+ * simply broken. Streaming the file keeps the `<img>` working whatever the
+ * client does, and the TMDB path already carries the requested size.
+ */
+async function originalArtwork(request: Request): Promise<Response | null> {
+  const url = artworkSource(request);
+  if (!url) return null;
+
+  try {
+    const upstream = await fetch(url, {
+      headers: { accept: "image/avif,image/webp,image/*,*/*;q=0.8" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel();
+      return null;
+    }
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        "content-type": upstream.headers.get("content-type") ?? "image/jpeg",
+        // Keep the degraded artwork at the edge for an hour at most: enough to
+        // stop re-fetching TMDB on every page view, short enough that the
+        // optimizer takes over again soon after the monthly quota resets.
+        "cache-control": "public, max-age=3600, stale-while-revalidate=86400",
+        "x-streamflex-fallback": "1",
+      },
+    });
   } catch {
     return null;
   }
@@ -83,15 +118,20 @@ const worker = {
     try {
       response = await handler.fetch(request, env, ctx);
     } catch (error) {
-      const fallback = originalArtwork(request);
+      const fallback = await originalArtwork(request);
       if (fallback) return fallback;
+      console.warn(
+        "[images] transform failed and the original artwork is unavailable",
+        request.url,
+        error instanceof Error ? error.message : String(error),
+      );
       throw error;
     }
 
     // Upstream trouble (TMDB timeouts) also degrades to the original file;
     // client errors such as a bad `url` or `w` are passed through untouched.
     if (response.status >= 500) {
-      const fallback = originalArtwork(request);
+      const fallback = await originalArtwork(request);
       if (fallback) return fallback;
     }
 
