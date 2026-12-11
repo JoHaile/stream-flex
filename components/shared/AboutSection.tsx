@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
@@ -52,11 +51,14 @@ function PersonCard({ person, role }: { person: AboutPerson; role: string }) {
     <div className="flex items-center gap-3">
       <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-zinc-800 ring-1 ring-white/10">
         {avatar ? (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             src={avatar}
             alt={person.name}
             width={88}
             height={88}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (

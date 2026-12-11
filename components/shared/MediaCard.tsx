@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { PlayIcon } from "lucide-react";
 
@@ -37,12 +36,15 @@ export default function MediaCard({
         {posterUrl ? (
           <>
             <div className="absolute inset-0 animate-pulse bg-muted/80 rounded-xl" />
-            <Image
+            {/* Posters sit below the fold and are numerous, so they load
+                straight from TMDB instead of spending the Images quota. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={posterUrl}
               alt={title}
-              fill
-              sizes="(max-width: 768px) 150px, 170px"
-              className="object-cover"
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
             />
           </>
         ) : (

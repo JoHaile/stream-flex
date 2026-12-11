@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRef } from "react";
 import {
   Building2,
@@ -111,11 +110,14 @@ function ReviewCard({ review }: { review: TMDBReview }) {
       <div className="mb-3 flex items-center gap-3">
         <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-zinc-700 ring-2 ring-zinc-700/60">
           {avatarUrl ? (
-            <Image
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               src={avatarUrl}
               alt={review.author}
               width={40}
               height={40}
+              loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover"
             />
           ) : (
@@ -201,11 +203,14 @@ function ProviderTile({
     <div className="flex w-16 flex-col items-center gap-1.5">
       <div className="h-12 w-12 overflow-hidden rounded-xl bg-zinc-800 ring-1 ring-zinc-700 transition hover:ring-zinc-500">
         {logoUrl ? (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             src={logoUrl}
             alt={name}
             width={48}
             height={48}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (
@@ -329,11 +334,14 @@ function CompanyRow({ company }: { company: CompanyLike }) {
     <li className="flex items-center gap-2.5">
       <span className="flex h-9 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.08] ring-1 ring-white/10">
         {logoUrl ? (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             src={tmdbImage(company.logo_path, "w185") ?? logoUrl}
             alt=""
             width={185}
             height={185}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-contain p-1.5"
           />
         ) : (

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SearchIcon } from "lucide-react";
@@ -138,11 +137,14 @@ export default function SearchCommand({
                   >
                     <div className="h-12 w-8 flex-shrink-0 overflow-hidden rounded bg-zinc-800">
                       {poster ? (
-                        <Image
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                           src={poster}
                           alt={title}
                           width={32}
                           height={48}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (

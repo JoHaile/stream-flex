@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { StarIcon } from "lucide-react";
 import {
@@ -36,12 +35,15 @@ export default function CatalogGridCard({
       <article className="overflow-hidden rounded-[28px] border border-border bg-card/50 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:bg-accent/50">
         <div className="relative aspect-[2/3] overflow-hidden bg-gradient-to-br from-muted to-background">
           {posterUrl ? (
-            <Image
+            // Poster grids are long pages; serve them directly from TMDB
+            // rather than transforming every card through Cloudflare Images.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               src={posterUrl}
               alt={title}
-              fill
-              className="object-cover transition duration-500 group-hover:scale-[1.03]"
-              sizes="(max-width: 768px) 50vw, (max-width: 1280px) 25vw, 20vw"
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
             />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-center text-base font-semibold text-foreground">

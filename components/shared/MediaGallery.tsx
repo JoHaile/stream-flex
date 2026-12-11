@@ -133,16 +133,17 @@ function GalleryTile({
       {!loaded ? (
         <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-800" />
       ) : null}
-      <Image
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
         src={tmdbImage(item.path, item.thumbSize)}
         alt={`${title} ${item.poster ? "poster" : "still"}`}
-        fill
+        loading="lazy"
+        decoding="async"
         onLoad={() => setLoaded(true)}
         className={cn(
-          "object-cover transition duration-500 group-hover:scale-105",
+          "absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105",
           loaded ? "opacity-100" : "opacity-0",
         )}
-        sizes={item.poster ? "220px" : "480px"}
       />
       <div className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/30 transition">
         <div

@@ -1,6 +1,6 @@
-import Image from "next/image";
 import Link from "next/link";
 import MediaRow from "@/components/shared/MediaRow";
+import SmartImage from "@/components/shared/SmartImage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getFeedSection, getAnimeMixRow, getLatestSection, getMediaHref, getSectionTitle } from "@/utils/catalog";
@@ -53,7 +53,7 @@ export default async function HomePage() {
       {featured ? (
         <section className="relative h-120 overflow-hidden md:h-135">
           {featuredBackdrop ? (
-            <Image
+            <SmartImage
               src={featuredBackdrop}
               alt={featured.title || featured.name || "Featured title"}
               fill

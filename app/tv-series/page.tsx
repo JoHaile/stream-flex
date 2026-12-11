@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import SmartImage from "@/components/shared/SmartImage";
 import {
   getAvailabilityOptions,
   getCatalogPage,
@@ -74,7 +74,7 @@ export default async function TVSeriesPage({ searchParams }: Props) {
       {featured ? (
         <section className="relative h-[85vh] min-h-[520px] w-full overflow-hidden">
           {featuredBackdrop ? (
-            <Image
+            <SmartImage
               src={featuredBackdrop}
               alt={featuredTitle}
               fill
@@ -189,12 +189,13 @@ export default async function TVSeriesPage({ searchParams }: Props) {
                   <Link key={`${item.media_type ?? "tv"}-${item.id}`} href={href} className="group">
                     <div className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-zinc-800">
                       {posterUrl ? (
-                        <Image
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                           src={posterUrl}
                           alt={title}
-                          fill
-                          className="object-cover transition duration-300 group-hover:scale-110 group-hover:opacity-60"
-                          sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
+                          loading="lazy"
+                          decoding="async"
+                          className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-110 group-hover:opacity-60"
                         />
                       ) : (
                         <div className="flex h-full items-center justify-center px-4 text-center text-sm text-zinc-400">

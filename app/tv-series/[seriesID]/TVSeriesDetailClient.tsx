@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
+import SmartImage from "@/components/shared/SmartImage";
 import EpisodeList from "@/components/shared/EpisodeList";
 import MediaGallery from "@/components/shared/MediaGallery";
 import AboutSection from "@/components/shared/AboutSection";
@@ -233,7 +233,7 @@ export default function TVSeriesDetailClient({
     <div className="min-h-screen bg-black text-white pt-16">
       <section className="relative h-[80vh] min-h-[500px] w-full overflow-hidden">
         {heroBackdrop ? (
-          <Image
+          <SmartImage
             src={heroBackdrop}
             alt={seriesData.name}
             fill
@@ -250,7 +250,7 @@ export default function TVSeriesDetailClient({
           <div className="mx-auto max-w-7xl">
             {logo?.file_path ? (
               <div className="relative mb-4 h-20 w-full max-w-[400px]">
-                <Image
+                <SmartImage
                   src={tmdbImage(logo.file_path, "w500") ?? ""}
                   alt={`${seriesData.name} logo`}
                   fill
@@ -391,11 +391,14 @@ export default function TVSeriesDetailClient({
                   <div key={member.id} className="flex-shrink-0 w-24 text-center">
                     <div className="mx-auto mb-2 h-20 w-20 overflow-hidden rounded-full bg-zinc-800">
                       {profileUrl ? (
-                        <Image
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                           src={profileUrl}
                           alt={member.name}
                           width={80}
                           height={80}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -570,12 +573,13 @@ export default function TVSeriesDetailClient({
                   >
                     <div className="relative aspect-[2/3] w-full overflow-hidden rounded-sm bg-zinc-800">
                       {poster ? (
-                        <Image
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                           src={poster}
                           alt={item.name}
-                          fill
-                          className="object-cover transition duration-300 group-hover:scale-110 group-hover:opacity-60"
-                          sizes="150px"
+                          loading="lazy"
+                          decoding="async"
+                          className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-110 group-hover:opacity-60"
                         />
                       ) : (
                         <div className="flex h-full items-center justify-center px-3 text-center text-xs text-zinc-500">

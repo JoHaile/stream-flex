@@ -23,7 +23,6 @@ import {
   DrawerClose,
 } from "@/components/ui/drawer";
 import type { SearchResultItem } from "@/utils/catalog";
-import Image from "next/image";
 import SearchCommand from "@/components/shared/SearchCommand";
 
 function tmdbImage(path: string | null | undefined, size = "w92") {
@@ -137,11 +136,14 @@ function NavSearch() {
               >
                 <div className="h-12 w-8 flex-shrink-0 overflow-hidden rounded bg-zinc-800">
                   {poster ? (
-                    <Image
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
                       src={poster}
                       alt={title}
                       width={32}
                       height={48}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   ) : (

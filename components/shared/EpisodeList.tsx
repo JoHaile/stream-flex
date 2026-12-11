@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import { getTVSeasonDetails } from "@/utils/tmdb";
 import {
   ChevronLeft,
@@ -549,12 +548,13 @@ export default function EpisodeList({
                   )}
                 >
                   {episode.still_path ? (
-                    <Image
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
                       src={`https://image.tmdb.org/t/p/w300${episode.still_path}`}
                       alt={episode.name}
-                      fill
-                      sizes="(max-width: 640px) 90vw, 320px"
-                      className="object-cover transition duration-300 group-hover:scale-105"
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-800">
